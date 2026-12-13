@@ -1,0 +1,60 @@
+# 每日定时：拉 515450 不复权 K 线 + 推算 TTM 股息率序列，生成 JSON/RSS，提交到仓库
+# 触发：每天 16:30（UTC+8 收盘后，约 08:30 UTC）+ 手动
+name: daily-dividend-yield
+
+on:
+  schedule:
+    # 16:30 UTC+8 = 08:30 UTC，A 股收盘后
+    - cron: '30 8 * * 1-5'   # 工作日
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # 只在 A 股交易日跑（周末/节假日跳过）
+    if: ${{ github.actor == 'github-actions[bot]' && contains('1,2,3,4,5', format('{0:dayofweek}', ...)) }} || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run day_dividend_yield.py
+        run: |
+          python day_dividend_yield.py
+          # 若网络拉取失败但有缓存，脚本仍会用缓存跑
+          echo "--- 输出文件 ---"
+          ls -lh dividend_yield_kline.json dividend_yield_rss.xml kline_cache.json 2>/dev/null || true
+
+      - name: Show latest TTM
+        id: show
+        run: |
+          python - <<'PY'
+          import json
+          try:
+            d = json.load(open('dividend_yield_kline.json', encoding='utf-8'))
+            latest = d.get('latest') or {}
+            print(f"Latest TTM div yield = {latest.get('ttm_div_yield_pct','?')}% on {latest.get('date','?')}")
+            print(f"Series count = {len(d.get('ttm_div_yield_series',[]))}")
+            print(f"Ex-day events in range = {sum(1 for s in d.get('ttm_div_yield_series',[]) if s.get('is_ex_day'))}")
+          except Exception as e:
+            print("warn:", e)
+          PY
+
+      - name: Commit & push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dividend_yield_kline.json dividend_yield_rss.xml kline_cache.json
+          # 仅在有变化时提交
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(dividend-yield): daily TTM dividend yield refresh ($(date -u +%F))"
+            git push
+          fi

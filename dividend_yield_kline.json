@@ -1,0 +1,137 @@
+{
+  "secid": "1.515450",
+  "name": "红利低波50ETF南方(515450)",
+  "generated_at_utc": "2026-12-12T13:00:47.777243+00:00",
+  "kline_count": 10,
+  "dividend_events": [
+    {
+      "ex_date": "2026-11-10",
+      "per_share": 0.025,
+      "note": "2026-11-09 权益登记，10派0.25元"
+    },
+    {
+      "ex_date": "2026-09-09",
+      "per_share": 0.015,
+      "note": "2026-09-08 权益登记，10派0.15元"
+    },
+    {
+      "ex_date": "2026-07-15",
+      "per_share": 0.01,
+      "note": "2026-07-14 权益登记，10派0.10元"
+    },
+    {
+      "ex_date": "2025-12-15",
+      "per_share": 0.03,
+      "note": "2025-12-12 权益登记，10派0.30元"
+    },
+    {
+      "ex_date": "2025-07-15",
+      "per_share": 0.045,
+      "note": "2025-07-14 权益登记，10派0.45元"
+    },
+    {
+      "ex_date": "2024-12-17",
+      "per_share": 0.055,
+      "note": "2024-12-16 权益登记，10派0.55元"
+    },
+    {
+      "ex_date": "2024-07-22",
+      "per_share": 0.05,
+      "note": "2024-07-19 权益登记，10派0.50元"
+    },
+    {
+      "ex_date": "2023-12-18",
+      "per_share": 0.14,
+      "note": "2023-12-15 权益登记，10派1.40元"
+    },
+    {
+      "ex_date": "2022-12-12",
+      "per_share": 0.05,
+      "note": "10派0.50元"
+    },
+    {
+      "ex_date": "2021-11-15",
+      "per_share": 0.06,
+      "note": "10派0.60元"
+    }
+  ],
+  "ttm_div_yield_series": [
+    {
+      "date": "2026-11-30",
+      "close": 1.487,
+      "ttm_div_yield_pct": 5.38,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-01",
+      "close": 1.498,
+      "ttm_div_yield_pct": 5.3405,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-02",
+      "close": 1.496,
+      "ttm_div_yield_pct": 5.3476,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-03",
+      "close": 1.493,
+      "ttm_div_yield_pct": 5.3583,
+      "is_ex_day": false,
+      "gap_pct": 0.2005
+    },
+    {
+      "date": "2026-12-04",
+      "close": 1.51,
+      "ttm_div_yield_pct": 5.298,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-07",
+      "close": 1.528,
+      "ttm_div_yield_pct": 5.2356,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-08",
+      "close": 1.523,
+      "ttm_div_yield_pct": 5.2528,
+      "is_ex_day": false,
+      "gap_pct": 0.3272
+    },
+    {
+      "date": "2026-12-09",
+      "close": 1.516,
+      "ttm_div_yield_pct": 5.277,
+      "is_ex_day": false,
+      "gap_pct": 0.4596
+    },
+    {
+      "date": "2026-12-10",
+      "close": 1.519,
+      "ttm_div_yield_pct": 5.2666,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    },
+    {
+      "date": "2026-12-11",
+      "close": 1.519,
+      "ttm_div_yield_pct": 5.2666,
+      "is_ex_day": false,
+      "gap_pct": 0.0
+    }
+  ],
+  "latest": {
+    "date": "2026-12-11",
+    "close": 1.519,
+    "ttm_div_yield_pct": 5.2666,
+    "is_ex_day": false,
+    "gap_pct": 0.0
+  }
+}

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>Easy Rich（红利低波50ETF南方版）· 红利低波 50 ETF</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<style>
+:root{
+  --bg:#0d0f14;--panel:#151821;--panel2:#1b1f2a;--line:#232833;
+  --red:#e63946;--up:#ff4d5e;--down:#3fb27f;--gold:#f4c145;
+  --text:#e8e6e3;--muted:#9aa0a6;--warn:#f4c145;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;font-size:16px;line-height:1.5}
+.wrap{max-width:960px;margin:0 auto;padding:12px 14px 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0}
+.brand{font-weight:800;font-size:20px;color:var(--red);letter-spacing:.5px}
+.brand small{display:block;color:var(--muted);font-weight:500;font-size:12px;letter-spacing:0}
+.status{font-size:12px;color:var(--muted);text-align:right;max-width:52%}
+
+.tabs{display:flex;gap:8px;margin:10px 0}
+.mode-btn{flex:1;min-height:46px;border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}
+.mode-btn.active{background:var(--red);border-color:var(--red);color:#fff}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.card h2{margin:0 0 10px;font-size:15px;color:var(--muted);font-weight:700;letter-spacing:1px}
+
+/* 顶部评分 */
+.score-top{display:flex;align-items:center;gap:18px}
+.score-big{font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--gold);line-height:1;min-width:120px}
+.score-big .u{font-size:14px;color:var(--muted);font-weight:600;display:block}
+.gate{font-size:15px;font-weight:700;padding:8px 12px;border-radius:10px;min-width:150px}
+.gate-open{background:rgba(230,57,70,.18);color:var(--up);border:1px solid var(--up)}
+.gate-closed{background:rgba(63,178,127,.16);color:var(--down);border:1px solid var(--down)}
+.gate-mid{background:rgba(244,193,69,.15);color:var(--warn);border:1px solid var(--warn)}
+.gate-warn{background:rgba(244,193,69,.15);color:var(--warn);border:1px solid var(--warn)}
+
+.btn{min-height:48px;border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:10px;font-size:15px;font-weight:600;padding:0 16px;cursor:pointer}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff}
+.btnrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+
+.grid2{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:720px){.grid2{grid-template-columns:1fr 1fr}}
+
+.field{margin-bottom:10px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field input{width:100%;min-height:46px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:0 12px;font-size:15px;font-variant-numeric:tabular-nums}
+
+.metric-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:720px){.metric-grid{grid-template-columns:repeat(5,1fr)}}
+.mcell{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+.mcell .mk{display:block;font-size:11px;color:var(--muted);margin-bottom:4px}
+.mcell b{font-size:18px;font-variant-numeric:tabular-nums}
+
+.trend{font-size:15px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+.advice{font-size:15px;color:var(--gold);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px}
+
+canvas{width:100%;height:260px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;display:block;touch-action:none}
+canvas.sub{height:150px;margin-top:10px}
+.sub-title{font-size:12px;color:var(--muted);margin:12px 0 0;font-weight:700;letter-spacing:.5px}
+
+.rec{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px}
+.rec-h{display:flex;justify-content:space-between;font-size:14px}
+.rec-mode{color:var(--muted);font-size:12px}
+.rec-b{font-size:13px;color:var(--text);margin-top:6px}
+.muted{color:var(--muted);font-size:14px}
+
+.risk{margin-top:8px;padding:14px;border:1px solid var(--line);border-radius:12px;background:rgba(230,57,70,.06);color:var(--muted);font-size:13px}
+.risk b{color:var(--red)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span id="brandName">Easy Rich（红利低波50ETF南方版）</span><small id="brandSub">红利低波 50 ETF · 65/75 性价比 · 做T · 复盘（515450）</small></div>
+    <div class="status" id="status">未加载</div>
+  </header>
+
+  <div class="tabs">
+    <button class="mode-btn active" data-mode="auto">自动拉取</button>
+    <button class="mode-btn" data-mode="manual">手动录入</button>
+  </div>
+
+  <div class="card">
+    <h2>65/75 评分 与 闸门</h2>
+    <div class="score-top">
+      <div class="score-big" id="scoreBig">—<span class="u">最终评分 0–100</span></div>
+      <div class="gate gate-warn" id="gateState">数据不足，无法计算 65/75 评分，暂停策略判断</div>
+    </div>
+    <div class="btnrow">
+      <button class="btn primary" id="refreshBtn">刷新行情</button>
+<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+  <button class="btn" id="autoRefreshBtn">⏸ 定时自动刷新：关</button>
+  <select id="autoRefreshInterval" style="background:#151821;color:#e8e6e3;border:1px solid #232833;border-radius:6px;padding:4px">
+    <option value="30">每 30 秒</option>
+    <option value="60" selected>每 60 秒</option>
+    <option value="300">每 5 分钟</option>
+  </select>
+  <span class="muted" id="autoRefreshHint">仅 A 股交易时段（9:30–11:30 / 13:00–15:00，工作日）自动跳；收盘或非交易日自动停</span>
+</div>
+      <button class="btn" id="recordBtn">保存今日记录</button>
+    </div>
+  </div>
+
+  <div id="autoPanel" class="card">
+    <h2>数据输入（自动拉取 K 线 + 手动填股息率）</h2>
+    <div class="grid2">
+      <div class="field"><label>当前股息率（%）— 分红接口不稳定，请手动填写</label><input id="divYield" type="number" step="0.01" placeholder="例如 4.20"></div>
+      <div class="field"><label>说明</label><div class="muted">K 线自动从东财拉取约 800 交易日（上市以来）；评分需 ≥24 个月历史 + 股息率，数据不足会提示"暂停策略判断"，不强行估算。</div></div>
+    </div>
+    <div class="field"><label>复盘备注（可选）</label><input id="note" type="text" placeholder="今日复盘一句话"></div>
+  </div>
+
+  <div id="manualPanel" class="card hidden">
+    <h2>手动录入验算</h2>
+    <div class="grid2">
+      <div class="field"><label>今日收盘价</label><input id="mClose" type="number" step="0.001" placeholder="1.519"></div>
+      <div class="field"><label>21 日前收盘价</label><input id="mC21" type="number" step="0.001" placeholder="1.480"></div>
+      <div class="field"><label>股息率（%）</label><input id="mDivYield" type="number" step="0.01" placeholder="4.20"></div>
+      <div class="field"><label>说明</label><div class="muted">手动模式仅验算价格与 21 日反转值；24 个月分位评分需自动拉取 K 线。</div></div>
+    </div>
+    <div class="btnrow"><button class="btn primary" id="manualCalc">计算</button></div>
+  </div>
+
+  <div class="card">
+    <h2>指标区</h2>
+    <div class="metric-grid" id="metricGrid"></div>
+  </div>
+
+  <div class="card"><h2>趋势解读</h2><div class="trend" id="trendText">待计算</div></div>
+
+  <div class="card"><h2>操作建议（仅策略演算，非投资建议）</h2><div class="advice" id="advice">待计算</div></div>
+
+  <div class="card">
+    <h2>仓位计算器 · 加仓/减仓建议</h2>
+    <div class="grid2">
+      <div class="field"><label>已买（持有）金额（元）</label><input id="posInvested" type="number" step="100" placeholder="例如 10000"></div>
+      <div class="field"><label>总仓位（该基金总投入，元）</label><input id="posTotal" type="number" step="100" placeholder="例如 20000"></div>
+    </div>
+    <div class="btnrow"><button class="btn primary" id="posCalc">计算仓位与建议</button></div>
+    <div id="posResult" class="advice" style="margin-top:12px">填写已买金额与总仓位，结合当前 65/75 闸门与做T信号给出加仓/减仓建议（仅演算，不构成投资建议）。</div>
+  </div>
+
+  <div class="card">
+    <h2>做T策略 · MA趋势 + BOLL + RSI（固定输出，仅演算）</h2>
+    <div class="grid2">
+      <div class="field"><label>单笔 T 仓成本（元，用于 5.5% 止损；不填则不启用止损）</label><input id="tCost" type="number" step="0.001" placeholder="例如 1.480"></div>
+      <div class="field"><label>说明</label><div class="muted">底仓上限 6 成、机动 T 仓上限 4 成，总仓位不超 100%。信号矛盾或量能极度萎缩（&lt;20日均量50%）自动输出【观望，不开新仓】。</div></div>
+    </div>
+    <div id="tTrend" class="trend" style="margin-bottom:8px">① 趋势判断：待计算</div>
+    <div id="tMetrics" class="trend" style="margin-bottom:8px">② 指标状态：待计算</div>
+    <div id="tBase" class="advice" style="margin-bottom:8px">③ 底仓建议：待计算</div>
+    <div id="tPlan" class="advice" style="margin-bottom:8px">④ 今日机动T仓计划：待计算</div>
+    <div id="tRisk" class="risk" style="margin-top:8px">⑤ 风险提示：待计算</div>
+  </div>
+
+  <div class="card">
+    <h2>K 线（除权价叠加 MA60 / MA120 / MA250，可缩放/平移）</h2>
+    <div class="btnrow" style="margin:0 0 10px">
+      <button class="btn" id="zoomIn">放大 ＋</button>
+      <button class="btn" id="zoomOut">缩小 －</button>
+      <button class="btn" id="zoomReset">复位</button>
+      <span class="muted" style="align-self:center">滚轮缩放 · 拖拽平移（移动端双指缩放，主图与副图同步联动）</span>
+    </div>
+    <canvas id="kline"></canvas>
+    <div class="sub-title">RSI(14) 副图 · 超卖 30 / 中性 50 / 超买 70</div>
+    <canvas id="rsiSub" class="sub"></canvas>
+    <div class="sub-title">BOLL(20,2) 副图 · 上轨 / 中轨 / 下轨</div>
+    <canvas id="bollSub" class="sub"></canvas>
+    <div class="sub-title">TTM 股息率副图 · 近 12 月分红累加 / 当日收盘（虚线为除息日）</div>
+    <canvas id="divYieldSub" class="sub"></canvas>
+    <div class="btnrow" style="margin-top:10px">
+      <button class="btn" id="importDivYield">导入 TTM 股息率 JSON</button>
+      <span class="muted" id="divYieldStatus" style="align-self:center">自动计算 TTM 股息率（腾讯/新浪/东财 多源 → 本地 dividend_yield_kline.json 兜底）；离线应急可手动导入 JSON</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>每日记录 · 复盘</h2>
+    <div class="btnrow">
+      <button class="btn" id="exportBtn">导出 JSON</button>
+      <button class="btn" id="importBtn">导入 JSON</button>
+      <button class="btn" id="clearBtn">清空记录</button>
+    </div>
+    <div id="recordList" style="margin-top:12px"></div>
+  </div>
+
+  <div class="risk">
+    <b>风险提示</b>：历史回测结果不代表未来；ETF 存在波动风险，手续费与滑点会侵蚀收益；本工具仅为策略演算参考，<b>不构成投资建议，且不含任何自动下单或券商交易功能</b>。
+  </div>
+</div>
+
+<script type="module" src="js/app.mjs"></script>
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+</script>
+</body>
+</html>
