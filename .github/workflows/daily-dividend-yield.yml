@@ -1,0 +1,53 @@
+# 每日定时：拉 515450 不复权 K 线 + 推算 TTM 股息率序列，生成 JSON/RSS，提交到仓库
+name: daily-dividend-yield
+
+on:
+  schedule:
+    # 16:30 UTC+8 = 08:30 UTC，A 股收盘后（工作日）
+    - cron: '30 8 * * 1-5'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run day_dividend_yield.py
+        run: |
+          python day_dividend_yield.py
+          echo "--- 输出文件 ---"
+          ls -lh dividend_yield_kline.json dividend_yield_rss.xml kline_cache.json 2>/dev/null || true
+
+      - name: Show latest TTM
+        run: |
+          python - <<'PY'
+          import json
+          try:
+            d = json.load(open('dividend_yield_kline.json', encoding='utf-8'))
+            latest = d.get('latest') or {}
+            print(f"Latest TTM div yield = {latest.get('ttm_div_yield_pct','?')}% on {latest.get('date','?')}")
+            print(f"Series count = {len(d.get('ttm_div_yield_series',[]))}")
+          except Exception as e:
+            print("warn:", e)
+          PY
+
+      - name: Commit & push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dividend_yield_kline.json dividend_yield_rss.xml kline_cache.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(dividend-yield): daily TTM refresh ($(date -u +%F))"
+            git push
+          fi
