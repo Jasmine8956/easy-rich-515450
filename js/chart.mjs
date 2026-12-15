@@ -83,7 +83,16 @@ export function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 4);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 4);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 4);
+    }
   }
 
   // RSI(14) 副图：序列 + 30/50/70 参考线，y 轴固定 0-100
@@ -122,7 +131,16 @@ export function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 3);
+    }
   }
 
   // BOLL(20) 副图：上轨/中轨/下轨三条线，y 轴自适应可见窗口
@@ -167,7 +185,16 @@ export function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 3);
+    }
   }
 
   // TTM 股息率副图：data.ttmSeries = [{date, ttm_div_yield_pct, is_ex_day}]，
@@ -226,7 +253,16 @@ export function makeMultiChart(mainCanvas, subCanvases) {
     ctx.fillText('TTM 股息率', padL + 6, padT + 2);
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfTtm) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('TTM 截至 ' + data.asOfTtm, w - 170, h - 3);
+    }
   }
 
   function renderAll() { renderMain(); renderSubRsi(); renderSubBoll(); renderSubDivYield(); }
