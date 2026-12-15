@@ -93,6 +93,15 @@ canvas.sub{height:150px;margin-top:10px}
     </div>
     <div class="btnrow">
       <button class="btn primary" id="refreshBtn">刷新行情</button>
+<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+  <button class="btn" id="autoRefreshBtn">⏸ 定时自动刷新：关</button>
+  <select id="autoRefreshInterval" style="background:#151821;color:#e8e6e3;border:1px solid #232833;border-radius:6px;padding:4px">
+    <option value="30">每 30 秒</option>
+    <option value="60" selected>每 60 秒</option>
+    <option value="300">每 5 分钟</option>
+  </select>
+  <span class="muted" id="autoRefreshHint">仅 A 股交易时段（9:30–11:30 / 13:00–15:00，工作日）自动跳；收盘或非交易日自动停</span>
+</div>
       <button class="btn" id="recordBtn">保存今日记录</button>
     </div>
   </div>
@@ -460,12 +469,20 @@ function __m1() {
 let localKlines = null;
 async function loadLocalKlines() {
   if (localKlines) return localKlines;
+  // 打包时内联的 klines.json 永远优先（零网络、零 fetch，file:// 也能跑）
+  const embedded = window.__EMBEDDED_KLINES__;
+  if (embedded && Array.isArray(embedded) && embedded.length > 0) {
+    localKlines = embedded.map((k) => ({ date: k.date, open: +k.open, close: +k.close, high: +k.high, low: +k.low, volume: +k.volume }));
+    window.__klineSource = '内置数据（离线）';
+    return localKlines;
+  }
   const res = await fetch('klines.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('本地 klines.json HTTP ' + res.status);
   const obj = await res.json();
   const arr = Array.isArray(obj.klines) ? obj.klines : (Array.isArray(obj) ? obj : []);
   if (arr.length === 0) throw new Error('klines.json 数据为空');
   localKlines = arr.map((k) => ({ date: k.date, open: +k.open, close: +k.close, high: +k.high, low: +k.low, volume: +k.volume }));
+  window.__klineSource = '本地 klines.json（离线兜底）';
   return localKlines;
 }
 
@@ -532,7 +549,7 @@ async function fetchKlineSina(secid, lmt) {
   return json.map((r) => ({ date: r.day, open: +r.open, close: +r.close, high: +r.high, low: +r.low, volume: +r.volume }));
 }
 
-// ---------- 多源调度：依次尝试，全失败回退本地 ----------
+// ---------- 多源调度：在线优先；全失败时内嵌/本地离线兜底 ----------
 async function fetchDailyKline(secid = '1.515450', lmt = 800) {
   const sources = [
     { name: '东财', fn: () => fetchKlineEastMoney(secid, lmt) },
@@ -550,10 +567,12 @@ async function fetchDailyKline(secid = '1.515450', lmt = 800) {
       errors.push(`${s.name}: ${e.message || e}`);
     }
   }
-  // 在线源全失败 → 本地离线兜底
+  // 在线源全失败 → 内嵌数据 / 本地 klines.json 兜底
   try {
     const local = await loadLocalKlines();
-    window.__klineSource = '本地 klines.json（离线兜底）';
+    window.__klineSource = (window.__EMBEDDED_KLINES__ && Array.isArray(window.__EMBEDDED_KLINES__) && window.__EMBEDDED_KLINES__.length > 0)
+      ? '内置数据（离线兜底）'
+      : '本地 klines.json（离线兜底）';
     window.__klineErrors = errors;
     return local.slice(-lmt);
   } catch (le) {
@@ -690,9 +709,20 @@ function computeTtmDivYieldSeries(rawKlines, events = DIVIDEND_EVENTS) {
 }
 
 // 取本地 dividend_yield_kline.json（离线兜底，结构与 GitHub Actions 生成的完全一致）
+// 优先用打包时内联的 TTM 序列（__EMBEDDED_DIVYIELD__），再退到 fetch。
 let localDivYield = null;
 async function loadLocalDivYield() {
   if (localDivYield) return localDivYield;
+  const embedded = window.__EMBEDDED_DIVYIELD__;
+  if (embedded && Array.isArray(embedded.series) && embedded.series.length > 0) {
+    localDivYield = {
+      series: embedded.series,
+      events: embedded.events || DIVIDEND_EVENTS,
+      sourceFile: 'embedded',
+      generated_at: embedded.generated_at || '',
+    };
+    return localDivYield;
+  }
   const res = await fetch('dividend_yield_kline.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('本地 dividend_yield_kline.json HTTP ' + res.status);
   const obj = await res.json();
@@ -707,7 +737,7 @@ async function loadLocalDivYield() {
   return localDivYield;
 }
 
-// 主入口：优先在线多源（腾讯不复权→新浪→东财 fqt=0）算 TTM，全失败回退本地 JSON。
+// 主入口：优先在线多源；全失败时内嵌 TTM 序列 / 本地 JSON 兜底。
 // 返回 { series:[{date,ttm_div_yield_pct,is_ex_day}], events, source }
 async function fetchDividendYieldSeries(secid = '1.515450', lmt = 800) {
   const sources = [
@@ -895,7 +925,16 @@ function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 4);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 4);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 4);
+    }
   }
 
   // RSI(14) 副图：序列 + 30/50/70 参考线，y 轴固定 0-100
@@ -934,7 +973,16 @@ function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 3);
+    }
   }
 
   // BOLL(20) 副图：上轨/中轨/下轨三条线，y 轴自适应可见窗口
@@ -979,7 +1027,16 @@ function makeMultiChart(mainCanvas, subCanvases) {
     // 日期刻度
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfKline) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('数据截至 ' + data.asOfKline, w - 150, h - 3);
+    }
   }
 
   // TTM 股息率副图：data.ttmSeries = [{date, ttm_div_yield_pct, is_ex_day}]，
@@ -1038,7 +1095,16 @@ function makeMultiChart(mainCanvas, subCanvases) {
     ctx.fillText('TTM 股息率', padL + 6, padT + 2);
     ctx.fillStyle = '#9aa0a6'; ctx.font = '10px monospace';
     const step = Math.max(1, Math.floor(visible / 5));
-    for (let i = start; i < end; i += step) ctx.fillText(data.klines[i].date.slice(5), xAt(i) - 14, h - 3);
+    const useYear = visible <= 40;
+    for (let i = start; i < end; i += step) {
+      const raw = data.klines[i].date || '';
+      const label = useYear ? raw : raw.slice(5);
+      ctx.fillText(label, xAt(i) - 14, h - 3);
+    }
+    if (data.asOfTtm) {
+      ctx.fillStyle = '#f4c145';
+      ctx.fillText('TTM 截至 ' + data.asOfTtm, w - 170, h - 3);
+    }
   }
 
   function renderAll() { renderMain(); renderSubRsi(); renderSubBoll(); renderSubDivYield(); }
@@ -1118,6 +1184,8 @@ function __m4() {
 
 const $ = (id) => document.getElementById(id);
 let currentKlines = [];
+let dataAsOfKline = null;
+let dataAsOfTtm = null;
 
 function closesFrom(klines) { return klines.map((k) => k.close); }
 
@@ -1271,7 +1339,7 @@ async function doAuto() {
     let name = '';
     try { const l = await fetchLatest('1.515450'); name = l.name || ''; } catch (e) { /* 忽略，回退占位 */ }
     setBrand(name);
-    // 自动 TTM 股息率序列（多源在线 → 本地 JSON 兜底），喂给副图
+    // 自动 TTM 股息率序列（在线多源 → 本地 JSON 兜底），喂给副图
     let divSource = '';
     try {
       const dy = await fetchDividendYieldSeries('1.515450', 800);
@@ -1282,7 +1350,9 @@ async function doAuto() {
         sourceFile: dy.source || dy.generated_at || '',
       };
       divSource = window.__divYieldSource || '';
-      $('divYieldStatus').textContent = '自动 TTM 股息率 · ' + divSource + '（' + dy.series.length + ' 条，' + ttmData.loadedAt + '）';
+      dataAsOfTtm = dy.series && dy.series.length ? dy.series[dy.series.length - 1].date : null;
+      const ttmAsOf = dataAsOfTtm ? ` · 截至 ${dataAsOfTtm}` : '';
+      $('divYieldStatus').textContent = '自动 TTM 股息率 · ' + divSource + ttmAsOf + '（' + dy.series.length + ' 条，' + ttmData.loadedAt + '）';
     } catch (e) {
       $('divYieldStatus').textContent = '自动 TTM 股息率失败：' + e.message;
     }
@@ -1301,7 +1371,10 @@ async function doAuto() {
     renderPanel(r, 'auto');
     drawChart();
     const src = window.__klineSource ? ` · K线源：${window.__klineSource}` : '';
-    $('status').textContent = '已刷新 · ' + new Date().toLocaleString() + `（股息率自动计算${divSource ? ' · ' + divSource : ''}${src}）`;
+    dataAsOfKline = currentKlines && currentKlines.length ? currentKlines[currentKlines.length - 1].date : null;
+    const klineAsOf = dataAsOfKline ? ` · K线截至 ${dataAsOfKline}` : '';
+    const ttmAsOfStatus = dataAsOfTtm ? ` · TTM截至 ${dataAsOfTtm}` : '';
+    $('status').textContent = '已刷新 · ' + new Date().toLocaleString() + `（股息率自动计算${divSource ? ' · ' + divSource : ''}${src}${klineAsOf}${ttmAsOfStatus}）`;
   } catch (e) {
     $('status').textContent = '自动拉取失败：' + e.message + '。请手动录入或用【刷新行情】重试。';
   }
@@ -1388,10 +1461,13 @@ function drawChart() {
   const cvs = [$('kline'), $('rsiSub'), $('bollSub'), $('divYieldSub')];
   if (!currentKlines || currentKlines.length === 0) {
     cvs.forEach((cv) => cv.getContext('2d').clearRect(0, 0, cv.clientWidth, cv.clientHeight));
+    dataAsOfKline = null;
     return;
   }
   const closes = closesFrom(currentKlines);
   const ttmAligned = alignTtmToKlines();
+  dataAsOfKline = currentKlines[currentKlines.length - 1].date;
+  dataAsOfTtm = ttmData && ttmData.series && ttmData.series.length ? ttmData.series[ttmData.series.length - 1].date : null;
   const d = {
     klines: currentKlines,
     closes: closes,
@@ -1402,6 +1478,8 @@ function drawChart() {
     bollSeries: bollSeries(closes).map((b) => b && { upper: b.upper, mid: b.mid, lower: b.lower }),
     ttmSeries: ttmAligned ? ttmAligned.aligned : null,
     exDayMap: ttmAligned ? ttmAligned.exDayMap : null,
+    asOfKline: dataAsOfKline,
+    asOfTtm: dataAsOfTtm,
   };
   chart.draw(d);
 }
@@ -1499,9 +1577,51 @@ function wire() {
   $('importBtn').addEventListener('click', () => fi.click());
   window.addEventListener('resize', drawChart);
   refreshRecordList();
+
+  // 首次启动自动拉取一次（内嵌数据优先，离线也能出图）
   doAuto();
+
+  // 定时自动刷新（默认关）：仅 A 股交易时段自动 doAuto()，收盘/非交易日/午休自动停
+  let autoTimer = null;
+  let autoOn = false;
+  let autoBusy = false;
+  const autoRefreshBtn = $('autoRefreshBtn');
+  const autoRefreshInterval = $('autoRefreshInterval');
+
+  function isATradingTime(now = new Date()) {
+    const day = now.getDay();
+    if (day === 0 || day === 6) return false;
+    const hm = now.getHours() * 60 + now.getMinutes();
+    return (hm >= 570 && hm <= 690) || (hm >= 780 && hm <= 900);
+  }
+
+  function stopAuto() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    if (autoRefreshBtn) { autoRefreshBtn.textContent = '⏸ 定时自动刷新：关'; autoRefreshBtn.disabled = false; }
+    autoOn = false;
+  }
+
+  function startAuto() {
+    const sec = Math.max(10, parseInt((autoRefreshInterval && autoRefreshInterval.value) || '60', 10) || 60);
+    stopAuto();
+    autoOn = true;
+    autoTimer = setInterval(async () => {
+      if (autoBusy) return;
+      if (!isATradingTime()) { stopAuto(); return; }
+      autoBusy = true;
+      if (autoRefreshBtn) autoRefreshBtn.disabled = true;
+      try { await doAuto(); } catch (e) {}
+      autoBusy = false;
+      if (autoRefreshBtn) autoRefreshBtn.disabled = false;
+    }, sec * 1000);
+    if (autoRefreshBtn) autoRefreshBtn.textContent = '▶ 定时自动刷新：开（' + sec + 's）';
+  }
+
+  if (autoRefreshBtn) autoRefreshBtn.addEventListener('click', () => { autoOn ? stopAuto() : startAuto(); });
+  if (autoRefreshInterval) autoRefreshInterval.addEventListener('change', () => { if (autoOn) startAuto(); });
 }
 
+// ===== 启动 =====
 wire();
 
 return { wire };
