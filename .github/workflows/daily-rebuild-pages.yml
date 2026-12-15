@@ -1,0 +1,72 @@
+﻿# 每日：拉最新行情 → 重建单文件 strategy.html（在线优先逻辑）→ 推送到 Pages 部署分支
+# 目标：让 GitHub Pages 上的 HTML 封进去的 K 线/TTM 数据每个交易日自动变新。
+# 触发：工作日 17:00（UTC+8，A 股收盘 + 数据源稳定后）08:30 是 16:30，这里用 09:00 UTC=17:00
+name: daily-rebuild-pages
+
+on:
+  schedule:
+    - cron: '0 9 * * 1-5'   # 17:00 UTC+8 工作日
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-rebuild-pages
+  cancel-in-progress: false
+
+jobs:
+  rebuild-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Python (for TTM fetch)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Refresh offline data (best-effort)
+        run: |
+          python day_dividend_yield.py || echo "fetch skipped (using cache)"
+          ls -lh dividend_yield_kline.json kline_cache.json 2>/dev/null || true
+
+      - name: Rebuild single-file strategy.html
+        run: |
+          node build/bundle.mjs .
+          echo "rebuilt:"; ls -lh dist/strategy.html
+
+      - name: Commit data + build back to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dividend_yield_kline.json dividend_yield_rss.xml kline_cache.json klines.json dist 2>/dev/null || git add dividend_yield_kline.json klines.json dist
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore(pages): daily rebuild + data refresh ($(date -u +%F))"
+            git push
+          fi
+
+      - name: Deploy to Pages (pages branch / main)
+        if: ${{ success() }}
+        run: |
+          # Pages 通常从 main 分支或 gh-pages 分支发布；这里假设 Pages 用 main 分支根目录的 strategy.html
+          # 若你的 Pages 用独立 gh-pages 分支，把下面换成发布该分支即可
+          echo "Deploying dist/strategy.html to Pages location"
+          # 直接覆盖仓库里 Pages 读取的 strategy.html（根目录）
+          cp dist/strategy.html strategy.html
+          git add strategy.html
+          if git diff --cached --quiet; then
+            echo "Pages file unchanged."
+          else
+            git commit -m "deploy(pages): publish strategy.html ($(date -u +%F))"
+            git push
+          fi
