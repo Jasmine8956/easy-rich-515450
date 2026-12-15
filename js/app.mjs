@@ -6,6 +6,8 @@ import { makeMultiChart } from './chart.mjs';
 
 const $ = (id) => document.getElementById(id);
 let currentKlines = [];
+let dataAsOfKline = null;
+let dataAsOfTtm = null;
 
 function closesFrom(klines) { return klines.map((k) => k.close); }
 
@@ -159,7 +161,7 @@ async function doAuto() {
     let name = '';
     try { const l = await fetchLatest('1.515450'); name = l.name || ''; } catch (e) { /* 忽略，回退占位 */ }
     setBrand(name);
-    // 自动 TTM 股息率序列（多源在线 → 本地 JSON 兜底），喂给副图
+    // 自动 TTM 股息率序列（在线多源 → 本地 JSON 兜底），喂给副图
     let divSource = '';
     try {
       const dy = await fetchDividendYieldSeries('1.515450', 800);
@@ -170,7 +172,9 @@ async function doAuto() {
         sourceFile: dy.source || dy.generated_at || '',
       };
       divSource = window.__divYieldSource || '';
-      $('divYieldStatus').textContent = '自动 TTM 股息率 · ' + divSource + '（' + dy.series.length + ' 条，' + ttmData.loadedAt + '）';
+      dataAsOfTtm = dy.series && dy.series.length ? dy.series[dy.series.length - 1].date : null;
+      const ttmAsOf = dataAsOfTtm ? ` · 截至 ${dataAsOfTtm}` : '';
+      $('divYieldStatus').textContent = '自动 TTM 股息率 · ' + divSource + ttmAsOf + '（' + dy.series.length + ' 条，' + ttmData.loadedAt + '）';
     } catch (e) {
       $('divYieldStatus').textContent = '自动 TTM 股息率失败：' + e.message;
     }
@@ -189,7 +193,10 @@ async function doAuto() {
     renderPanel(r, 'auto');
     drawChart();
     const src = window.__klineSource ? ` · K线源：${window.__klineSource}` : '';
-    $('status').textContent = '已刷新 · ' + new Date().toLocaleString() + `（股息率自动计算${divSource ? ' · ' + divSource : ''}${src}）`;
+    dataAsOfKline = currentKlines && currentKlines.length ? currentKlines[currentKlines.length - 1].date : null;
+    const klineAsOf = dataAsOfKline ? ` · K线截至 ${dataAsOfKline}` : '';
+    const ttmAsOfStatus = dataAsOfTtm ? ` · TTM截至 ${dataAsOfTtm}` : '';
+    $('status').textContent = '已刷新 · ' + new Date().toLocaleString() + `（股息率自动计算${divSource ? ' · ' + divSource : ''}${src}${klineAsOf}${ttmAsOfStatus}）`;
   } catch (e) {
     $('status').textContent = '自动拉取失败：' + e.message + '。请手动录入或用【刷新行情】重试。';
   }
@@ -276,10 +283,13 @@ function drawChart() {
   const cvs = [$('kline'), $('rsiSub'), $('bollSub'), $('divYieldSub')];
   if (!currentKlines || currentKlines.length === 0) {
     cvs.forEach((cv) => cv.getContext('2d').clearRect(0, 0, cv.clientWidth, cv.clientHeight));
+    dataAsOfKline = null;
     return;
   }
   const closes = closesFrom(currentKlines);
   const ttmAligned = alignTtmToKlines();
+  dataAsOfKline = currentKlines[currentKlines.length - 1].date;
+  dataAsOfTtm = ttmData && ttmData.series && ttmData.series.length ? ttmData.series[ttmData.series.length - 1].date : null;
   const d = {
     klines: currentKlines,
     closes: closes,
@@ -290,6 +300,8 @@ function drawChart() {
     bollSeries: bollSeries(closes).map((b) => b && { upper: b.upper, mid: b.mid, lower: b.lower }),
     ttmSeries: ttmAligned ? ttmAligned.aligned : null,
     exDayMap: ttmAligned ? ttmAligned.exDayMap : null,
+    asOfKline: dataAsOfKline,
+    asOfTtm: dataAsOfTtm,
   };
   chart.draw(d);
 }
@@ -387,49 +399,49 @@ function wire() {
   $('importBtn').addEventListener('click', () => fi.click());
   window.addEventListener('resize', drawChart);
   refreshRecordList();
+
+  // 首次启动自动拉取一次（内嵌数据优先，离线也能出图）
+  doAuto();
+
   // 定时自动刷新（默认关）：仅 A 股交易时段自动 doAuto()，收盘/非交易日/午休自动停
-let autoTimer = null;
-let autoOn = false;
-let autoBusy = false;
+  let autoTimer = null;
+  let autoOn = false;
+  let autoBusy = false;
+  const autoRefreshBtn = $('autoRefreshBtn');
+  const autoRefreshInterval = $('autoRefreshInterval');
 
-function isATradingTime(now = new Date()) {
-  const day = now.getDay();
-  if (day === 0 || day === 6) return false;
-  const hm = now.getHours() * 60 + now.getMinutes();
-  const morning = hm >= 570 && hm <= 690;   // 9:30–11:30
-  const afternoon = hm >= 780 && hm <= 900; // 13:00–15:00
-  return morning || afternoon;
+  function isATradingTime(now = new Date()) {
+    const day = now.getDay();
+    if (day === 0 || day === 6) return false;
+    const hm = now.getHours() * 60 + now.getMinutes();
+    return (hm >= 570 && hm <= 690) || (hm >= 780 && hm <= 900);
+  }
+
+  function stopAuto() {
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+    if (autoRefreshBtn) { autoRefreshBtn.textContent = '⏸ 定时自动刷新：关'; autoRefreshBtn.disabled = false; }
+    autoOn = false;
+  }
+
+  function startAuto() {
+    const sec = Math.max(10, parseInt((autoRefreshInterval && autoRefreshInterval.value) || '60', 10) || 60);
+    stopAuto();
+    autoOn = true;
+    autoTimer = setInterval(async () => {
+      if (autoBusy) return;
+      if (!isATradingTime()) { stopAuto(); return; }
+      autoBusy = true;
+      if (autoRefreshBtn) autoRefreshBtn.disabled = true;
+      try { await doAuto(); } catch (e) {}
+      autoBusy = false;
+      if (autoRefreshBtn) autoRefreshBtn.disabled = false;
+    }, sec * 1000);
+    if (autoRefreshBtn) autoRefreshBtn.textContent = '▶ 定时自动刷新：开（' + sec + 's）';
+  }
+
+  if (autoRefreshBtn) autoRefreshBtn.addEventListener('click', () => { autoOn ? stopAuto() : startAuto(); });
+  if (autoRefreshInterval) autoRefreshInterval.addEventListener('change', () => { if (autoOn) startAuto(); });
 }
 
-function stopAuto() {
-  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
-  const btn = autoRefreshBtn;
-  if (btn) { btn.textContent = '⏸ 定时自动刷新：关'; btn.disabled = false; }
-  autoOn = false;
-}
-
-function startAuto() {
-  const sel = autoRefreshInterval;
-  const sec = Math.max(10, parseInt((sel && sel.value) || '60', 10) || 60);
-  stopAuto();
-  autoOn = true;
-  autoTimer = setInterval(async () => {
-    if (autoBusy) return;
-    if (!isATradingTime()) { stopAuto(); return; }
-    autoBusy = true;
-    const btn = autoRefreshBtn;
-    if (btn) btn.disabled = true;
-    try { await doAuto(); } catch (e) {}
-    autoBusy = false;
-    if (btn) btn.disabled = false;
-  }, sec * 1000);
-  const btn = autoRefreshBtn;
-  if (btn) btn.textContent = '▶ 定时自动刷新：开（' + sec + 's）';
-}
-
-const _arb = autoRefreshBtn;
-if (_arb) _arb.addEventListener('click', () => { autoOn ? stopAuto() : startAuto(); });
-const _ari = autoRefreshInterval;
-if (_ari) _ari.addEventListener('change', () => { if (autoOn) startAuto(); });
-
-doAuto();
+// ===== 启动 =====
+wire();
