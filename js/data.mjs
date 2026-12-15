@@ -6,12 +6,20 @@
 let localKlines = null;
 async function loadLocalKlines() {
   if (localKlines) return localKlines;
+  // 打包时内联的 klines.json 永远优先（零网络、零 fetch，file:// 也能跑）
+  const embedded = window.__EMBEDDED_KLINES__;
+  if (embedded && Array.isArray(embedded) && embedded.length > 0) {
+    localKlines = embedded.map((k) => ({ date: k.date, open: +k.open, close: +k.close, high: +k.high, low: +k.low, volume: +k.volume }));
+    window.__klineSource = '内置数据（离线）';
+    return localKlines;
+  }
   const res = await fetch('klines.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('本地 klines.json HTTP ' + res.status);
   const obj = await res.json();
   const arr = Array.isArray(obj.klines) ? obj.klines : (Array.isArray(obj) ? obj : []);
   if (arr.length === 0) throw new Error('klines.json 数据为空');
   localKlines = arr.map((k) => ({ date: k.date, open: +k.open, close: +k.close, high: +k.high, low: +k.low, volume: +k.volume }));
+  window.__klineSource = '本地 klines.json（离线兜底）';
   return localKlines;
 }
 
@@ -78,7 +86,7 @@ async function fetchKlineSina(secid, lmt) {
   return json.map((r) => ({ date: r.day, open: +r.open, close: +r.close, high: +r.high, low: +r.low, volume: +r.volume }));
 }
 
-// ---------- 多源调度：依次尝试，全失败回退本地 ----------
+// ---------- 多源调度：在线优先；全失败时内嵌/本地离线兜底 ----------
 export async function fetchDailyKline(secid = '1.515450', lmt = 800) {
   const sources = [
     { name: '东财', fn: () => fetchKlineEastMoney(secid, lmt) },
@@ -96,10 +104,12 @@ export async function fetchDailyKline(secid = '1.515450', lmt = 800) {
       errors.push(`${s.name}: ${e.message || e}`);
     }
   }
-  // 在线源全失败 → 本地离线兜底
+  // 在线源全失败 → 内嵌数据 / 本地 klines.json 兜底
   try {
     const local = await loadLocalKlines();
-    window.__klineSource = '本地 klines.json（离线兜底）';
+    window.__klineSource = (window.__EMBEDDED_KLINES__ && Array.isArray(window.__EMBEDDED_KLINES__) && window.__EMBEDDED_KLINES__.length > 0)
+      ? '内置数据（离线兜底）'
+      : '本地 klines.json（离线兜底）';
     window.__klineErrors = errors;
     return local.slice(-lmt);
   } catch (le) {
@@ -236,9 +246,20 @@ export function computeTtmDivYieldSeries(rawKlines, events = DIVIDEND_EVENTS) {
 }
 
 // 取本地 dividend_yield_kline.json（离线兜底，结构与 GitHub Actions 生成的完全一致）
+// 优先用打包时内联的 TTM 序列（__EMBEDDED_DIVYIELD__），再退到 fetch。
 let localDivYield = null;
 async function loadLocalDivYield() {
   if (localDivYield) return localDivYield;
+  const embedded = window.__EMBEDDED_DIVYIELD__;
+  if (embedded && Array.isArray(embedded.series) && embedded.series.length > 0) {
+    localDivYield = {
+      series: embedded.series,
+      events: embedded.events || DIVIDEND_EVENTS,
+      sourceFile: 'embedded',
+      generated_at: embedded.generated_at || '',
+    };
+    return localDivYield;
+  }
   const res = await fetch('dividend_yield_kline.json', { cache: 'no-store' });
   if (!res.ok) throw new Error('本地 dividend_yield_kline.json HTTP ' + res.status);
   const obj = await res.json();
@@ -253,7 +274,7 @@ async function loadLocalDivYield() {
   return localDivYield;
 }
 
-// 主入口：优先在线多源（腾讯不复权→新浪→东财 fqt=0）算 TTM，全失败回退本地 JSON。
+// 主入口：优先在线多源；全失败时内嵌 TTM 序列 / 本地 JSON 兜底。
 // 返回 { series:[{date,ttm_div_yield_pct,is_ex_day}], events, source }
 export async function fetchDividendYieldSeries(secid = '1.515450', lmt = 800) {
   const sources = [
